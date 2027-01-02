@@ -353,7 +353,7 @@ export function PeekPane({
               <Tooltip label="Share link…">
                 <button
                   type="button"
-                  onClick={() => peek && requestShare({ documentId: peek.documentId })}
+                  onClick={() => peek && requestShare({ documentId: peek.documentId, name: peek.title })}
                   aria-label="Share link…"
                   className={buttonClasses({ variant: "ghost", icon: true })}
                 >

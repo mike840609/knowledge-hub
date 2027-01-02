@@ -507,6 +507,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
           command: "document.open-share",
           documentId: target.documentId,
           sourceId: target.sourceId,
+          label: target.label,
         },
       });
     }

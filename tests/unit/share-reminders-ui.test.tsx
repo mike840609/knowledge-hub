@@ -196,7 +196,8 @@ describe("the share dialog", () => {
       "/api/documents/d1/share-links": { links: [], viaFolders: [{ folderNodeId: "n1", name: "Handbook" }] },
       "/api/tree-nodes/n1/share-links": { links: [link("L1")] },
     });
-    await open({ documentId: "d1" });
+    await open({ documentId: "d1", name: "Team schedules" });
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toContain("Team schedules");
     expect(dialogText()).toContain("Also visible through the shared folder Handbook");
     const button = Array.from(document.body.querySelectorAll("button")).find((candidate) => candidate.textContent === "Handbook")!;
     // Tabbed to on its own, it says what it does and that Handbook is a folder, not only the name.
@@ -206,6 +207,7 @@ describe("the share dialog", () => {
     expect(fetchStub).toHaveBeenCalledWith("/api/tree-nodes/n1/share-links", expect.anything());
     expect(document.body.querySelector('[data-share-link="/s/L1"]')).not.toBeNull();
     expect(dialogText()).toContain("Share folder Handbook");
+    expect(dialogText()).not.toContain("Team schedules");
     expect(dialogText()).not.toContain("Also visible through");
   });
 

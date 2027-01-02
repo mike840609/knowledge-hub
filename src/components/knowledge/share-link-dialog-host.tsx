@@ -7,9 +7,10 @@ import { SHARE_REQUEST_EVENT, type ShareTarget } from "@/components/actions/acti
 const ShareLinkDialog = onDemand(() => import("./share-link-dialog").then(module => module.ShareLinkDialog));
 
 function parseTarget(detail: Partial<{ documentId: unknown; folderNodeId: unknown; sourceId: unknown; name: unknown }> | null | undefined): ShareTarget | null {
-  if (typeof detail?.documentId === "string") return { documentId: detail.documentId };
-  if (typeof detail?.folderNodeId === "string") return { folderNodeId: detail.folderNodeId, name: typeof detail.name === "string" ? detail.name : undefined };
-  if (typeof detail?.sourceId === "string") return { sourceId: detail.sourceId, name: typeof detail.name === "string" ? detail.name : undefined };
+  const name = typeof detail?.name === "string" ? detail.name : undefined;
+  if (typeof detail?.documentId === "string") return { documentId: detail.documentId, name };
+  if (typeof detail?.folderNodeId === "string") return { folderNodeId: detail.folderNodeId, name };
+  if (typeof detail?.sourceId === "string") return { sourceId: detail.sourceId, name };
   return null;
 }
 
@@ -18,7 +19,7 @@ function parseTarget(detail: Partial<{ documentId: unknown; folderNodeId: unknow
  * document header — opens it through requestShare(), the same way they ask
  * for the details panel.
  */
-export function ShareLinkDialogHost() {
+export function ShareLinkDialogHost({ currentDocument }: { currentDocument?: { documentId: string; title: string } }) {
   const [target, setTarget] = useState<ShareTarget | null>();
   useEffect(() => {
     const open = (event: Event) => {
@@ -29,9 +30,14 @@ export function ShareLinkDialogHost() {
     return () => window.removeEventListener(SHARE_REQUEST_EVENT, open);
   }, []);
   if (target === undefined) return null;
+  // A sidebar row keeps the previous title until autosave finishes. Follow the open editor's
+  // title while the dialog is up, without changing which document the request selected.
+  const shown = target && "documentId" in target && currentDocument?.documentId === target.documentId
+    ? { ...target, name: currentDocument.title }
+    : target;
   return (
     <ShareLinkDialog
-      target={target}
+      target={shown}
       onRetarget={setTarget}
       onOpenChange={(next) => {
         if (!next) setTarget(null);

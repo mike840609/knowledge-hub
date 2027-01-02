@@ -221,9 +221,8 @@ it("asks the layout-mounted share dialog when the Share icon is pressed", async 
   stubPeeks({ d1: peekD1 });
   const { host, root } = await renderPane();
   try {
-    const seen: string[] = [];
-    const onShare = (event: Event) =>
-      seen.push((event as CustomEvent<{ documentId: string }>).detail.documentId);
+    const seen: unknown[] = [];
+    const onShare = (event: Event) => seen.push((event as CustomEvent).detail);
     window.addEventListener("kh:request-share", onShare);
     try {
       await act(async () => {
@@ -234,7 +233,7 @@ it("asks the layout-mounted share dialog when the Share icon is pressed", async 
     } finally {
       window.removeEventListener("kh:request-share", onShare);
     }
-    expect(seen).toEqual(["d1"]);
+    expect(seen).toEqual([{ documentId: "d1", name: "First" }]);
   } finally {
     await act(async () => root.unmount());
   }

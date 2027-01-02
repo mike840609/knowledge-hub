@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures/test";
 import { mySpacePaths, personalWorkspaceId as mySpace } from "./fixtures/my-space";
+import { chooseOption } from "./fixtures/select-menu";
 
 // Fixes from the interface review, §11 (2026-12-27). Safari on an iPhone zooms the page when a field with text under
 // 16px is focused, and leaves it so; a field stood 32px high beside a button of 40; the document's five buttons left
@@ -7,9 +8,8 @@ import { mySpacePaths, personalWorkspaceId as mySpace } from "./fixtures/my-spac
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 const ROUND_TRIP = { timeout: 15_000 };
 
-async function note(page: Page, markdown = "Agenda for the week.") {
+async function note(page: Page, markdown = "Agenda for the week.", title = `On a phone ${crypto.randomUUID().slice(0, 8)}`) {
   const workspaceId = await mySpace(page);
-  const title = `On a phone ${crypto.randomUUID().slice(0, 8)}`;
   const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown } });
   expect(created.ok()).toBe(true);
   const { sourceId, documentId } = await created.json() as { sourceId: string; documentId: string };
@@ -117,6 +117,92 @@ test("a document's header keeps Share, Comments and its menu, which holds the re
   await expect(source).toBeHidden();
   await expect(insert).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Details", exact: true })).toBeHidden();
+});
+
+// Emulation has no keyboard. Shrink and pan the visual viewport only, as a phone does.
+async function showKeyboard(page: Page) {
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, { height: { value: 260 }, offsetTop: { value: 40 } });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+}
+
+test("share link fields stack at phone widths and creation stays reachable above the keyboard", async ({ page }) => {
+  const doc = await note(page, "This week’s plan.", `Planning-${"a".repeat(48)}-${crypto.randomUUID().slice(0, 8)}`);
+  await page.goto(doc.url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+  await page.locator("main").getByRole("button", { name: "Share link…" }).tap();
+  const dialog = page.getByRole("dialog", { name: `Share link for ${doc.title}`, exact: true });
+  const label = dialog.getByRole("textbox", { name: "Label (optional)" });
+  const expiry = dialog.getByLabel("Expires after", { exact: true });
+  const create = dialog.getByRole("button", { name: "Create share link" });
+  await expect(create).toBeEnabled(ROUND_TRIP);
+
+  for (const width of [320, 375, 430, 390]) {
+    await page.setViewportSize({ width, height: width === 320 ? 480 : 844 });
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    const [labelBox, expiryBox, createBox] = await Promise.all([label, expiry, create].map(async field => (await field.boundingBox())!));
+    expect(labelBox.width).toBeGreaterThan(width * 0.65);
+    expect(labelBox.width).toBeCloseTo(expiryBox.width, 0);
+    expect(labelBox.width).toBeCloseTo(createBox.width, 0);
+    expect(expiryBox.y + expiryBox.height).toBeLessThan(labelBox.y);
+    expect(labelBox.y + labelBox.height).toBeLessThan(createBox.y);
+  }
+
+  await chooseOption(expiry, "7");
+  await expect(dialog).toHaveAccessibleDescription(/forwarded.*expires after 7 days/i);
+  await dialog.getByText("Specific people", { exact: true }).tap();
+  const people = dialog.getByRole("combobox", { name: "People who can open it" });
+  await expect(people).toBeFocused();
+  expect((await people.boundingBox())!.width).toBeCloseTo((await label.boundingBox())!.width, 0);
+  await expect(expiry).toHaveCount(0);
+  await dialog.getByText("Anyone with the link", { exact: true }).tap();
+  await label.fill("Weekly planning");
+
+  await showKeyboard(page);
+  const box = (await dialog.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(40);
+  expect(box.y + box.height).toBeLessThanOrEqual(300);
+  await expect(label).toBeInViewport({ ratio: 1 });
+  await create.evaluate(node => {
+    node.scrollIntoView({ block: "center" });
+    window.visualViewport!.dispatchEvent(new Event("scroll"));
+  });
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await create.tap();
+  await expect(dialog.locator("[data-share-link]")).toContainText("Weekly planning", ROUND_TRIP);
+  await expect(dialog.getByRole("button", { name: "Copy share link" })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("button", { name: "Done" }).tap();
+  await expect(dialog).toBeHidden();
+});
+
+test("share link recipient matches stay visible as the keyboard opens and the selection wraps", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const candidates = Array.from({ length: 12 }, (_, index) => ({
+    id: crypto.randomUUID(), name: `Reviewer ${index + 1}`, nameEn: null, empId: `R${index + 1}`, orgCode: "Team",
+  }));
+  await page.route("**/api/share-recipients/candidates?*", route => route.fulfill({ json: { candidates } }));
+  await page.goto((await note(page)).url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+  await page.locator("main").getByRole("button", { name: "Share link…" }).tap();
+  const dialog = page.getByRole("dialog", { name: /Share link for/ });
+  await dialog.getByText("Specific people", { exact: true }).tap();
+  const people = dialog.getByRole("combobox", { name: "People who can open it" });
+  await people.fill("Reviewer");
+  const matches = dialog.getByRole("listbox", { name: "People matching your search" });
+  const options = matches.getByRole("option");
+  await expect(options).toHaveCount(candidates.length);
+  await showKeyboard(page);
+  await expect(matches).toBeInViewport({ ratio: 1 });
+  await expect(options.first()).toBeInViewport({ ratio: 1 });
+  await people.press("ArrowUp");
+  await expect(options.last()).toHaveAttribute("aria-selected", "true");
+  await expect(options.last()).toBeInViewport({ ratio: 1 });
+  await expect(people).toBeInViewport({ ratio: 1 });
+  await people.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Remove Reviewer 12" })).toBeVisible();
+  await expect(matches).toBeHidden();
 });
 
 test("in focus mode, which has no menu, both stay in the header", async ({ page }) => {

@@ -63,13 +63,24 @@ In the default personal setup, Home is `/`, a new note starts at `/new`, and
 a note opens at `/d/<code>`. **Copy private link** copies an address for your
 own use. Anyone opening it still needs permission to read the note.
 
-To grant access, open **Share link…**, choose an audience, then choose
-**Create share link** and **Copy share link**. Anyone with a public
-`/s/<code>` link can read until it expires or you revoke it. Treat the
-address as private. Named links end in `/open` and check the signed-in reader.
-An article selected with `?d=<code>` in a shared folder or source still
-allows access to the rest of that share. To share just one article, create a
-link on the article itself.
+Open **Share link…** and check the name at the top. Choose **Anyone with
+the link** and an expiry, or **Specific people** and the recipients. Add an
+optional label, then choose **Create share link** and **Copy share link**.
+Creating a document link or adding people to one saves pending edits first.
+If saving fails, no one new gets access. You can still remove people,
+decline requests, and copy or revoke existing links.
+
+Anyone who receives a public `/s/<code>` link, even if forwarded, can read
+without signing in until it expires or you revoke it. Named links end in
+`/open`, require sign-in and have no expiry. Only you and listed recipients
+can open them.
+
+Readers see future updates and visible comments. They can download the
+latest Markdown, including frontmatter. A link grants no editing rights.
+When comments are enabled, signed-in readers can comment and reply.
+Folder and source links cover all documents within them, including those
+in subfolders and those added later. The `?d=<code>` parameter only selects
+the first article. To share a single article, create a link on the article itself.
 
 Old bookmarks and UUID share links continue to work. Revoking a link
 disables both spellings of that link. Other links keep their own access.

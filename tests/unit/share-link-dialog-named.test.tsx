@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ShareLinkDialog } from "@/components/knowledge/share-link-dialog";
+import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "@/components/knowledge/document-flush";
 import type { ShareTarget } from "@/components/actions/action-menu";
 import { ToastProvider } from "@/components/ui/toast";
 
@@ -20,6 +21,7 @@ let root: Root;
 let host: HTMLDivElement;
 let writeText: ReturnType<typeof vi.fn>;
 let existingLinks: unknown[];
+let proposalPending: boolean;
 let recipients: Array<{ userId: string; name: string; nameEn: string | null; empId: string; addedAt: string }>;
 
 const link = (over: Record<string, unknown>) => ({
@@ -31,6 +33,7 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
 beforeEach(() => {
   calls = [];
   existingLinks = [];
+  proposalPending = false;
   recipients = [];
   writeText = vi.fn(async () => undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -50,7 +53,13 @@ beforeEach(() => {
     }
     if (url.startsWith("/api/share-recipients/candidates")) return json({ candidates: [ALICE, BOB] });
     if (/\/api\/share-links\/[^/]+\/recipients$/.test(url) && method === "GET") return json({ recipients });
-    if (/\/api\/share-links\/[^/]+\/proposals$/.test(url) && method === "GET") return json({ proposals: [] });
+    if (/\/api\/share-links\/[^/]+\/proposals$/.test(url) && method === "GET") return json({
+      proposals: proposalPending ? [{ ...BOB, userId: BOB.id, id: "proposal-1", proposedByName: "Lee", orgCode: "Team" }] : [],
+    });
+    if (/\/proposals\/proposal-1\/(approve|decline)$/.test(url) && method === "POST") {
+      proposalPending = false;
+      return new Response(null, { status: 204 });
+    }
     if (/\/api\/share-links\/[^/]+\/recipients$/.test(url) && method === "POST") {
       for (const id of body.userIds) { const who = [ALICE, BOB].find((person) => person.id === id)!; recipients.push({ userId: who.id, name: who.name, nameEn: who.nameEn, empId: who.empId, addedAt: "2026-11-03T00:00:00.000Z" }); }
       return new Response(null, { status: 204 });
@@ -88,8 +97,7 @@ const createButton = () => byText<HTMLButtonElement>("button", "Create share lin
 const mode = (name: string) => [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) => label.querySelector('input[type="radio"]') && label.querySelector("span")?.textContent === name)!;
 const combobox = () => document.querySelector<HTMLInputElement>('form input[role="combobox"]')!;
 
-async function pick(query: string, name: string) {
-  const input = combobox();
+async function pick(query: string, name: string, input = combobox()) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   act(() => { setter.call(input, query); input.dispatchEvent(new Event("input", { bubbles: true })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
@@ -99,14 +107,100 @@ async function pick(query: string, name: string) {
 const submit = () => act(async () => { document.querySelector("form")!.requestSubmit(); });
 const posts = () => calls.filter((call) => call.method === "POST" && call.url === "/api/documents/doc-1/share-links");
 
+async function withSave(save: () => Promise<void>, action = submit, expected: string[] = [DOC.documentId]) {
+  const requested: Array<string | undefined> = [];
+  const editor = (event: Event) => {
+    const request = (event as CustomEvent<DocumentFlushRequest>).detail;
+    requested.push(request.documentId);
+    request.wait(save());
+  };
+  window.addEventListener(DOCUMENT_FLUSH_EVENT, editor);
+  try { await action(); } finally { window.removeEventListener(DOCUMENT_FLUSH_EVENT, editor); }
+  expect(requested).toEqual(expected);
+}
+
 function createSummary() {
   const descriptionId = document.querySelector('[role="dialog"]')?.getAttribute("aria-describedby");
   const summary = descriptionId ? document.getElementById(descriptionId) : null;
   expect(summary?.closest("form")).toBe(createButton().form);
+  expect(createButton().getAttribute("aria-describedby")).toBe(descriptionId);
+  expect(summary!.compareDocumentPosition(createButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   return summary?.textContent;
 }
 
 const click = (label: string) => act(async () => { byText<HTMLButtonElement>("button", label)!.click(); });
+
+it("waits for the open document to save before granting access", async () => {
+  await open();
+  let saved!: () => void;
+  await withSave(() => new Promise<void>(resolve => { saved = resolve; }));
+  expect(posts()).toHaveLength(0);
+  await act(async () => { saved(); });
+  expect(posts()).toHaveLength(1);
+});
+
+it("does not create a link if the dialog moved to another target and back during a save", async () => {
+  await open();
+  let saved!: () => void;
+  await withSave(() => new Promise<void>(resolve => { saved = resolve; }));
+  await open({ folderNodeId: "folder-1" });
+  await open();
+  await act(async () => { saved(); });
+  expect(posts()).toHaveLength(0);
+  expect(createButton().disabled).toBe(false);
+});
+
+it.each(["LINK", "NAMED"])("refuses a %s link after a failed save and keeps existing links manageable", async audience => {
+  existingLinks = [link({})];
+  await open();
+  if (audience === "NAMED") {
+    await act(async () => { mode("Specific people").click(); });
+    await pick("Ali", ALICE.name);
+  }
+  await withSave(async () => { throw new Error("Revision conflict"); });
+  expect(posts()).toHaveLength(0);
+  expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/not saved.*no link was created/i);
+  expect(createButton().disabled).toBe(false);
+  await click("Copy share link");
+  expect(writeText).toHaveBeenCalledOnce();
+  await click("Revoke");
+  await click("Confirm revoke");
+  expect(document.body.textContent).toContain("Expired or revoked (1)");
+});
+
+it("explains forwarding, future edits and visible comments before creating a link for either audience", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(json({ links: [], reviewReadAvailable: true, reviewWritesEnabled: true }));
+  await open();
+  expect(createSummary()).toMatch(/without signing in.*forward/i);
+  expect(createSummary()).toMatch(/latest saved version.*future updates.*download.*Markdown.*frontmatter/i);
+  expect(createSummary()).toMatch(/can’t edit/i);
+  expect(createSummary()).toMatch(/visible comments.*signed-in readers can comment and reply/i);
+  await act(async () => { mode("Specific people").click(); });
+  expect(createSummary()).toMatch(/only you and the people you choose.*after signing in.*no expiry/i);
+  expect(createSummary()).not.toMatch(/without signing in|expires after/i);
+  expect(createSummary()).toMatch(/visible comments.*signed-in readers can comment and reply/i);
+  expect(posts()).toHaveLength(0);
+});
+
+it("describes read-only comments when writes are disabled and omits them if unavailable", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(json({ links: [], reviewReadAvailable: true, reviewWritesEnabled: false }));
+  await open({ folderNodeId: "folder-1" });
+  expect(createSummary()).toMatch(/visible comments.*disabled/i);
+  await act(async () => { mode("Specific people").click(); });
+  expect(createSummary()).toMatch(/visible comments.*disabled/i);
+  await open({ sourceId: "source-1" });
+  expect(createSummary()).not.toMatch(/comments|reply/i);
+});
+
+it("waits for the folder’s sharing settings before allowing creation, with a retry after failure", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(json({ error: { code: "INTERNAL_ERROR", message: "Unable to load." } }, 500));
+  await open({ folderNodeId: "folder-1" });
+  expect(createButton().disabled).toBe(true);
+  await submit();
+  expect(calls.some(call => call.method === "POST")).toBe(false);
+  await click("Retry");
+  expect(createButton().disabled).toBe(false);
+});
 
 it("shows an empty public list, then only per-link revocation for one public link", async () => {
   await open();
@@ -119,6 +213,8 @@ it("shows an empty public list, then only per-link revocation for one public lin
   await act(async () => { mode("Anyone with the link").click(); });
   await click("Create share link");
   expect(posts()[0].body).toEqual({ expiresInDays: 30 });
+  expect(document.activeElement).toBe(byText("button", "Copy share link"));
+  expect(writeText).not.toHaveBeenCalled();
   expect(byText("button", "Revoke")).toBeTruthy();
   expect(byText("button", "Revoke all public links")).toBeUndefined();
   expect(document.body.textContent).not.toContain("No active public links");
@@ -216,6 +312,87 @@ it("an anyone-with-the-link row copies the plain /s address", async () => {
   expect(byText("button", "Manage people")).toBeUndefined();
 });
 
+it("a failed save leaves new recipients pending and does not prevent removing an existing one", async () => {
+  existingLinks = [link({ audience: "NAMED", recipientCount: 1 })];
+  recipients = [{ ...BOB, userId: BOB.id, addedAt: "" }];
+  await open();
+  await pick("a", ALICE.name, document.querySelector<HTMLInputElement>('input[aria-label="Add people to this link"]')!);
+  await withSave(async () => { throw new Error("Conflict"); }, async () => {
+    await click("Add");
+    expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/not saved.*no one was added/i);
+    expect(calls.some(call => call.method === "POST")).toBe(false);
+    expect(byText<HTMLButtonElement>("button", "Add")!.disabled).toBe(false);
+    await click("Remove");
+  });
+  expect(recipients).toEqual([]);
+  await click("Add");
+  expect(recipients.map(person => person.userId)).toEqual([ALICE.id]);
+});
+
+it("a failed save leaves the proposal pending for a later decision", async () => {
+  existingLinks = [link({ audience: "NAMED" })];
+  proposalPending = true;
+  await open();
+  await withSave(async () => { throw new Error("Conflict"); }, () => click("Approve"));
+  expect(proposalPending).toBe(true);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("No one was added.");
+  await click("Approve");
+  expect(proposalPending).toBe(false);
+});
+
+it.each(["decline", "revoke", "close"])("a late save does not approve a proposal after %s", async action => {
+  existingLinks = [link({ audience: "NAMED" })];
+  proposalPending = true;
+  await open();
+  let saved!: () => void;
+  await withSave(() => new Promise<void>(resolve => { saved = resolve; }), async () => {
+    await click("Approve");
+    expect(calls.some(call => call.method === "POST")).toBe(false);
+    if (action === "decline") await click("Decline");
+    else if (action === "revoke") {
+      await click("Copy share link");
+      expect(writeText).toHaveBeenCalledOnce();
+      await click("Revoke");
+      await click("Confirm revoke");
+      expect(document.body.textContent).toContain("Expired or revoked (1)");
+    } else await act(async () => { root.render(null); });
+  });
+  await act(async () => { saved(); });
+  expect(calls.some(call => call.url.endsWith("/approve"))).toBe(false);
+  expect(calls.some(call => call.url.endsWith("/decline"))).toBe(action === "decline");
+});
+
+it.each(["Add", "Approve"])("confirming revoke cancels a waiting %s before the server answers, even if revocation fails", async action => {
+  existingLinks = [link({ audience: "NAMED" })];
+  proposalPending = true;
+  await open();
+  if (action === "Add") await pick("a", ALICE.name, document.querySelector<HTMLInputElement>('input[aria-label="Add people to this link"]')!);
+  let saved!: () => void;
+  await withSave(() => new Promise<void>(resolve => { saved = resolve; }), () => click(action));
+  await click("Revoke");
+  let answer!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { answer = resolve; }));
+  await click("Confirm revoke");
+  expect(fetch).toHaveBeenCalledWith("/api/share-links/link-x/revoke", expect.objectContaining({ method: "POST" }));
+  await act(async () => { saved(); });
+  const grants = () => calls.filter(call => call.method === "POST" && /\/(approve|recipients)$/.test(call.url));
+  expect(grants()).toHaveLength(0);
+  await act(async () => { answer(json({ error: { code: "INTERNAL_ERROR", message: "Could not revoke." } }, 500)); });
+  expect(grants()).toHaveLength(0);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Could not revoke.");
+  expect(byText<HTMLButtonElement>("button", "Approve")!.disabled).toBe(false);
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Add people to this link"]')!.disabled).toBe(false);
+});
+
+it.each([{ folderNodeId: "folder-1" }, { sourceId: "source-1" }])("approving a recipient for %o leaves any open editor alone", async target => {
+  proposalPending = true;
+  vi.mocked(fetch).mockResolvedValueOnce(json({ links: [link({ audience: "NAMED" })] }));
+  await open(target);
+  await click("Manage people");
+  await withSave(async () => { throw new Error("Conflict"); }, () => click("Approve"), []);
+  expect(proposalPending).toBe(false);
+});
+
 it("An expanded group lists who is named, says so plainly when no one is, and adds and removes people", async () => {
   existingLinks = [link({ id: "n1", path: "/s/tok-n", audience: "NAMED", recipientCount: 0, label: "Plan" })];
   await open();
@@ -286,6 +463,20 @@ it("the audience is one native radio group, locked while a link is being created
   await act(async () => { release(); });
   await flush();
   expect(group.disabled).toBe(false);
+});
+
+it.each([{ folderNodeId: "folder-1" }, { sourceId: "source-1" }])("refreshes group access at expiry for %o", async target => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ links: [link({ expiresAt: new Date(Date.now() + 10000).toISOString() })] }));
+    await open(target);
+    expect(byText("button", "Copy share link")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
+    expect(byText("button", "Copy share link")).toBeUndefined();
+    expect(document.body.textContent).toContain("No active links.");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("drops an older expiry response if a new general link was created meanwhile", async () => {

@@ -257,7 +257,7 @@ describe("action registry — document.share (share-link spec §10.1)", () => {
     const share = availableActions(context({ target: target() })).find((action) => action.id === "document.share");
     expect(share?.label).toBe("Share link…");
     expect(share?.surfaces).toEqual(["palette", "row"]);
-    expect(share?.effect).toEqual({ kind: "command", command: "document.open-share", documentId: "d1", sourceId: "s1" });
+    expect(share?.effect).toEqual({ kind: "command", command: "document.open-share", documentId: "d1", sourceId: "s1", label: "Onboarding" });
   });
 
   it("is offered on SOURCE_MANAGED content: ownership decides writing, not sharing", () => {
