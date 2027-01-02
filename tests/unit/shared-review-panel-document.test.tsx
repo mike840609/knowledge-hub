@@ -7,7 +7,7 @@ import { SharedReviewPanel } from "@/components/knowledge/shared-review-panel";
 /**
  * On a folder link's page the panel discusses the document being read (folder share spec §6): every
  * request names it, and what the reader keeps on the device is kept per document. A document link's
- * page names none and keeps the keys it always had, so drafts and dismissals stored before still match.
+ * page names none. Every unsent signed-in draft belongs to just one Hub identity.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const DOCUMENT = "0192f3a4-0000-7000-8000-000000000002";
@@ -75,21 +75,25 @@ describe.each([
     expect(Object.keys(window.localStorage)).toEqual([`kh:share-review-dismissed:${kept}`]);
   });
 
-  it("finds an unsent new comment under the same key", async () => {
+  it("finds only the current reader’s unsent comment for that document", async () => {
     // Without its passage a draft is let go; which key goes shows which key the page reads.
-    window.sessionStorage.setItem(`kh:review-draft:new:${kept}`, "unsent");
-    window.sessionStorage.setItem("kh:review-draft:new:other", "kept");
+    window.sessionStorage.setItem(`kh:review-draft:user:u1:new:${kept}`, "unsent");
+    window.sessionStorage.setItem("kh:review-draft:user:u1:new:other", "kept");
+    window.sessionStorage.setItem(`kh:review-draft:user:u2:new:${kept}`, "another account");
+    window.sessionStorage.setItem(`kh:review-draft:new:${kept}`, "unknown legacy author");
     await render(documentId);
-    expect(window.sessionStorage.getItem(`kh:review-draft:new:${kept}`)).toBeNull();
-    expect(window.sessionStorage.getItem("kh:review-draft:new:other")).toBe("kept");
+    expect(window.sessionStorage.getItem(`kh:review-draft:user:u2:new:${kept}`)).toBe("another account");
+    expect(window.sessionStorage.getItem(`kh:review-draft:new:${kept}`)).toBe("unknown legacy author");
+    expect(window.sessionStorage.getItem(`kh:review-draft:user:u1:new:${kept}`)).toBeNull();
+    expect(window.sessionStorage.getItem("kh:review-draft:user:u1:new:other")).toBe("kept");
   });
 });
 
 it("a folder page's reader leaves the document link page's stored keys alone", async () => {
-  window.sessionStorage.setItem("kh:review-draft:new:tok", "unsent on the document link");
+  window.sessionStorage.setItem("kh:review-draft:user:u1:new:tok", "unsent on the document link");
   window.localStorage.setItem("kh:share-review-dismissed:tok", JSON.stringify(["t1"]));
   await render(DOCUMENT);
   await act(async () => { toggle().click(); });
-  expect(window.sessionStorage.getItem("kh:review-draft:new:tok")).toBe("unsent on the document link");
+  expect(window.sessionStorage.getItem("kh:review-draft:user:u1:new:tok")).toBe("unsent on the document link");
   expect(window.localStorage.getItem("kh:share-review-dismissed:tok")).toBe(JSON.stringify(["t1"]));
 });

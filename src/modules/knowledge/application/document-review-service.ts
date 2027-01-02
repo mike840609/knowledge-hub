@@ -2,6 +2,7 @@ import { evaluatePersonalCapabilities } from "@/modules/workspaces/application/w
 import { ownerDiscussionPath } from "@/lib/hub-paths";
 import { createHash } from "node:crypto";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
+import { HISTORY_ACTOR_ID } from "@/modules/identity/domain/user-identity";
 import { DomainError } from "@/shared/domain/errors";
 import { isUuid, uuidv7 } from "@/shared/ids/uuidv7";
 import { isActiveShareLink, isShareToken, MAX_NAMED_SHARE_RECIPIENTS, ShareLinkNotFoundError } from "../domain/document-share-link";
@@ -880,8 +881,14 @@ export class DocumentReviewService {
     if(await r.reviewWriteLedger.countSince(userId,documentId,new Date(this.clock().getTime()-3600000))>=REVIEW_LIMITS.hourlyWrites) fail("REVIEW_RATE_LIMIT","The hourly discussion write limit was reached.");
   }
   private async charge(r:KnowledgeRepositories,userId:string,documentId:string) { await r.reviewWriteLedger.record({id:uuidv7(),userId,documentId,createdAt:this.clock()}); }
+  private async creatorAtCapacity(r: KnowledgeRepositories, documentId: string, creatorId: string) {
+    // Several former reviewers share this history marker. Their surviving threads
+    // count against the document limit, but they have no single writer's quota.
+    return creatorId !== HISTORY_ACTOR_ID &&
+      await r.reviewThreads.countVisibleOpenByCreator(documentId, creatorId) >= REVIEW_LIMITS.visibleOpenPerCreator;
+  }
   private async capacity(r:KnowledgeRepositories,documentId:string,creatorId:string,open=true) {
-    if(await r.reviewThreads.countVisibleByDocument(documentId)>=REVIEW_LIMITS.visibleThreads || (open && await r.reviewThreads.countVisibleOpenByCreator(documentId,creatorId)>=REVIEW_LIMITS.visibleOpenPerCreator)) fail("CAPACITY_EXCEEDED","The visible discussion limit was reached.");
+    if(await r.reviewThreads.countVisibleByDocument(documentId)>=REVIEW_LIMITS.visibleThreads || (open && await this.creatorAtCapacity(r,documentId,creatorId))) fail("CAPACITY_EXCEEDED","The visible discussion limit was reached.");
   }
   async createForLink(caller:CallerContext,input:CreateReviewThreadInput) {
     const request=this.creation(input);
@@ -1054,7 +1061,7 @@ export class DocumentReviewService {
   async setResolution(caller:CallerContext,input:{documentId:string;threadId:string;status:ReviewStatus}) {
     if(!["OPEN","RESOLVED"].includes(input.status)) fail("INVALID_REQUEST","Invalid discussion status.");
     await this.uow.run(async r=>{const s=await this.ownerScope(r,caller,input.documentId);this.active(s);const t=await r.reviewThreads.lockById(input.threadId);if(!t||t.documentId!==s.document.id) throw new ShareLinkNotFoundError();if(t.status===input.status)return;
-      if(input.status==="OPEN"&&t.visibility==="VISIBLE"&&await r.reviewThreads.countVisibleOpenByCreator(s.document.id,t.createdBy)>=REVIEW_LIMITS.visibleOpenPerCreator) fail("CAPACITY_EXCEEDED","The visible discussion limit was reached.");
+      if(input.status==="OPEN"&&t.visibility==="VISIBLE"&&await this.creatorAtCapacity(r,s.document.id,t.createdBy)) fail("CAPACITY_EXCEEDED","The visible discussion limit was reached.");
       await r.reviewThreads.setResolution(t.id,input.status,caller.identity.id,this.clock());await this.audit(r,caller,s.workspace.id,s.document.id,t.id,"DOCUMENT_REVIEW_RESOLUTION_CHANGED",undefined,input.status);});
   }
   async setVisibility(caller:CallerContext,input:{documentId:string;threadId:string;commentId?:string;visibility:ReviewVisibility;reason?:string}) {

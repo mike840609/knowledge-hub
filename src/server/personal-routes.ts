@@ -1,3 +1,4 @@
+import { redirectExpiredSession } from "@/server/private-page";
 import { notFound, redirect } from "next/navigation";
 import { decodeUrlId } from "@/shared/ids/url-id";
 import { isUuid } from "@/shared/ids/uuid";
@@ -11,7 +12,7 @@ type Scope = { workspaceId: string };
 type Query = Record<string, string | string[] | undefined>;
 
 export async function personalWorkspaceId() {
-  const { personalWorkspace } = await applicationServices().establishTrustedCaller();
+  const { personalWorkspace } = await applicationServices().establishTrustedCaller().catch(redirectExpiredSession);
   return personalWorkspace.id;
 }
 

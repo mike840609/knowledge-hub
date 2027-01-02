@@ -1,3 +1,4 @@
+import { redirectExpiredSession } from "@/server/private-page";
 import { cache } from "react";
 import { applicationServices } from "./composition";
 
@@ -6,6 +7,6 @@ import { applicationServices } from "./composition";
  * one address (`/help`), so nothing in that address names a Workspace; who reads decides this.
  */
 export const helpWorkspaceId = cache(async (): Promise<string> => {
-  const { personalWorkspace } = await applicationServices().establishTrustedCaller();
+  const { personalWorkspace } = await applicationServices().establishTrustedCaller().catch(redirectExpiredSession);
   return personalWorkspace.id;
 });

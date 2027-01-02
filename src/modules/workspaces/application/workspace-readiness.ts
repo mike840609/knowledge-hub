@@ -1,3 +1,4 @@
+import { HISTORY_ACTOR_ID } from "@/modules/identity/domain/user-identity";
 import { DomainError } from "@/shared/domain/errors";
 
 /**
@@ -67,7 +68,7 @@ export async function assertRolloutIdentityLinksComplete(
   }
   const expected =
     rolloutHubUserIds === undefined
-      ? (await query<{ id: unknown }[]>("SELECT id FROM users ORDER BY id")).map((row) => String(row.id))
+      ? (await query<{ id: unknown }[]>("SELECT id FROM users WHERE id <> ? ORDER BY id", [HISTORY_ACTOR_ID])).map((row) => String(row.id))
       : [...rolloutHubUserIds];
   const missing: string[] = [];
   for (const hubUserId of expected) {

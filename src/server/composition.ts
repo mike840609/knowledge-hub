@@ -1,3 +1,5 @@
+import { AccountDeletionService } from "@/modules/identity/application/account-deletion-service";
+import { MariaDbAccountDeletionStore } from "@/infrastructure/database/mariadb/repositories/account-deletion";
 import { SavedShareService } from "@/modules/knowledge/application/saved-share-service";
 import { FeedbackReportService } from "@/modules/personal/application/feedback-report-service";
 import { FeedbackReportQueryService } from "@/modules/personal/application/feedback-report-query-service";
@@ -135,7 +137,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
       resolver,
       personalWorkspaces,
       unitOfWork,
-      usesDirectIdentity: providerKind !== "company-sso",
+      providerKind,
     });
     trusted.caller.personalWorkspaceOnly = trusted.personalWorkspace.id;
     return trusted;
@@ -155,6 +157,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
     cleanup: new CleanupFolderImportsService(unitOfWork),
   };
   return {
+    accountDeletion: new AccountDeletionService(new MariaDbAccountDeletionStore(databasePool), providerKind === "google"),
     taskExportBindings: new ManageExportBindingService(taskKnowledgeUnitOfWork),
     taskResults: new TaskResultReadService(taskKnowledgeUnitOfWork),
     taskLifecycle: new TaskLifecycleService(taskKnowledgeUnitOfWork),

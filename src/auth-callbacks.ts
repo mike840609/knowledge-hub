@@ -1,5 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
-import { resolveGoogleIdentity } from "@/server/google-identity";
+import { hasGoogleLink, resolveGoogleIdentity } from "@/server/google-identity";
 
 type AuthCallbacks = NonNullable<NextAuthConfig["callbacks"]>;
 
@@ -7,7 +7,7 @@ type AuthCallbacks = NonNullable<NextAuthConfig["callbacks"]>;
  * Auth.js callbacks live outside `auth.ts` so they can be unit-tested without
  * evaluating `NextAuth()`. The `jwt` callback is the only place Google claims
  * become Hub identity fields, and it runs when `account` is present — i.e. on
- * the first sign-in. Later requests reuse the signed token.
+ * the first sign-in. A later session must still have a live Google link.
  */
 export const authCallbacks = {
   async jwt({ token, account, profile }) {
@@ -21,6 +21,8 @@ export const authCallbacks = {
       token.empId = identity.emp_id;
       token.orgCode = identity.org_code;
       token.displayName = identity.name;
+    } else if (typeof token.hubUserId !== "string" || !await hasGoogleLink(token.hubUserId)) {
+      return null;
     }
     return token;
   },

@@ -1,5 +1,5 @@
 import { IdentityError } from "@/modules/knowledge/domain/errors";
-import type { UserIdentity } from "@/modules/identity/domain/user-identity";
+import { HISTORY_ACTOR_ID, type UserIdentity } from "@/modules/identity/domain/user-identity";
 import type { UserRepository } from "@/modules/identity/ports/user-repository";
 import type { QueryConnection, DbRow } from "./shared";
 
@@ -35,14 +35,14 @@ export class MariaDbUserRepository implements UserRepository {
   async searchExisting(query: string, limit: number): Promise<Array<UserIdentity & { nameEn: string | null }>> {
     const bounded = Math.min(50, Math.max(1, Math.floor(limit) || 20));
     const rows = await this.connection.query<DbRow[]>(
-      "SELECT id, emp_id, name, name_en, org_code FROM users WHERE LOCATE(LOWER(?), LOWER(name)) > 0 OR LOCATE(LOWER(?), LOWER(emp_id)) > 0 OR (name_en IS NOT NULL AND LOCATE(LOWER(?), LOWER(name_en)) > 0) ORDER BY name ASC, id ASC LIMIT ?",
-      [query, query, query, bounded],
+      "SELECT id, emp_id, name, name_en, org_code FROM users WHERE id <> ? AND (LOCATE(LOWER(?), LOWER(name)) > 0 OR LOCATE(LOWER(?), LOWER(emp_id)) > 0 OR (name_en IS NOT NULL AND LOCATE(LOWER(?), LOWER(name_en)) > 0)) ORDER BY name ASC, id ASC LIMIT ?",
+      [HISTORY_ACTOR_ID, query, query, query, bounded],
     );
     return rows.map(row => ({ ...mapUser(row), nameEn: row.name_en == null ? null : String(row.name_en) }));
   }
 
   async findById(id: string): Promise<UserIdentity | null> {
-    const rows = await this.connection.query<DbRow[]>("SELECT id, emp_id, name, org_code FROM users WHERE id = ?", [id]);
+    const rows = await this.connection.query<DbRow[]>("SELECT id, emp_id, name, org_code FROM users WHERE id = ? AND id <> ?", [id, HISTORY_ACTOR_ID]);
     return rows[0] ? mapUser(rows[0]) : null;
   }
 
@@ -51,8 +51,8 @@ export class MariaDbUserRepository implements UserRepository {
     for (let start = 0; start < ids.length; start += USER_ID_CHUNK) {
       const batch = ids.slice(start, start + USER_ID_CHUNK);
       const rows = await this.connection.query<DbRow[]>(
-        `SELECT id, emp_id, name, name_en, org_code FROM users WHERE id IN (${placeholders(batch.length)})`,
-        [...batch],
+        `SELECT id, emp_id, name, name_en, org_code FROM users WHERE id <> ? AND id IN (${placeholders(batch.length)})`,
+        [HISTORY_ACTOR_ID, ...batch],
       );
       users.push(...rows.map(row => ({ ...mapUser(row), nameEn: row.name_en == null ? null : String(row.name_en) })));
     }
@@ -60,7 +60,7 @@ export class MariaDbUserRepository implements UserRepository {
   }
 
   async findByEmpId(empId: string): Promise<UserIdentity | null> {
-    const rows = await this.connection.query<DbRow[]>("SELECT id, emp_id, name, org_code FROM users WHERE emp_id = ?", [empId]);
+    const rows = await this.connection.query<DbRow[]>("SELECT id, emp_id, name, org_code FROM users WHERE emp_id = ? AND id <> ?", [empId, HISTORY_ACTOR_ID]);
     return rows[0] ? mapUser(rows[0]) : null;
   }
 

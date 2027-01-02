@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { onDemand } from "@/lib/on-demand";
 import Link from "next/link";
-import { BarChart3, ChevronUp, Moon, Monitor, Rows3, Rows4, Sun, UserRound, Settings, CircleHelp, LogOut, MessageSquareWarning } from "lucide-react";
+import { BarChart3, ChevronUp, Moon, Monitor, Rows3, Rows4, Sun, UserRound, Settings, CircleHelp, LogOut, MessageSquareWarning, Trash2 } from "lucide-react";
 import {Tooltip} from "@/components/ui/tooltip";
 import { buttonClasses } from "@/components/ui/button";
 import {
@@ -21,6 +21,7 @@ import { useDensity, type Density } from "./use-density";
 import { useToast } from "@/components/ui/toast";
 import { signOut } from "./sign-out";
 
+const DeleteAccount = onDemand(() => import("./delete-account").then(module => module.DeleteAccount));
 const FeedbackReport = onDemand(() => import("@/components/knowledge/feedback-report").then(module => module.FeedbackReport));
 
 /**
@@ -31,7 +32,8 @@ const FeedbackReport = onDemand(() => import("@/components/knowledge/feedback-re
  * not belong in Settings either — that surface is workspace governance, and
  * the theme is a personal preference held in this browser.
  */
-export function UserMenu({ identityName, identityEmpId, workspaceId, compact = false, trigger = "account", insightsHref, canSignOut = false }: { canSignOut?: boolean; identityName: string; identityEmpId: string; workspaceId?: string; compact?: boolean; trigger?: "account" | "preferences"; insightsHref?: string }) {
+export function UserMenu({ identityId, identityName, identityEmpId, workspaceId, compact = false, trigger = "account", insightsHref, canSignOut = false }: { canSignOut?: boolean; identityId?: string; identityName: string; identityEmpId: string; workspaceId?: string; compact?: boolean; trigger?: "account" | "preferences"; insightsHref?: string }) {
+  const [deleteOpen, setDeleteOpen] = useState<boolean>();
   const [reportOpen, setReportOpen] = useState<boolean>();
   const accountRef = useRef<HTMLButtonElement>(null);
   const toast = useToast();
@@ -108,10 +110,19 @@ export function UserMenu({ identityName, identityEmpId, workspaceId, compact = f
         <MenuItem onClick={() => setReportOpen(true)}><span className="flex items-center gap-2"><MessageSquareWarning className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />Report a problem</span></MenuItem>
         {canSignOut ? <>
           <MenuSeparator />
+          {identityId && workspaceId ? (
+            <MenuItem onClick={() => setDeleteOpen(true)}>
+              <span className="flex items-center gap-2 text-kh-danger"><Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />Delete account…</span>
+            </MenuItem>
+          ) : null}
           <MenuItem onClick={() => void signOut(toast)}><LogOut className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />Sign out</MenuItem>
         </> : null}
       </MenuContent>
     </MenuRoot>
+    {canSignOut && identityId && workspaceId && deleteOpen !== undefined && (
+      <DeleteAccount key={identityId} identityId={identityId} identityName={identityName} workspaceId={workspaceId}
+        open={deleteOpen} onOpenChange={setDeleteOpen} returnFocus={accountRef} />
+    )}
     {reportOpen !== undefined && <FeedbackReport empId={identityEmpId} open={reportOpen} onOpenChange={setReportOpen} returnFocus={accountRef} />}
     </>
   );

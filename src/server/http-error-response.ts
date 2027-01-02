@@ -96,7 +96,7 @@ export function toWorkspaceErrorResponse(error: unknown): { status: number; body
     if (error.code === "WORKSPACE_BUSY" || error.code === "DATABASE_BUSY") return { status: 503, body: { error: { code: error.code, message: error.message } } };
     // Not a 5xx: the same write would fail again, so the editor and drafts must not retry it.
     if (error.code === "CONTENT_TOO_LARGE") return { status: 413, body: { error: { code: error.code, message: error.message } } };
-    const status = ["WORKSPACE_ARCHIVED", "WORKSPACE_LIFECYCLE_VIOLATION",
+    const status = ["IDENTITY_STATE_CHANGED", "ACCOUNT_REQUIRES_OPERATOR", "LAST_TEAM_OWNER", "WORKSPACE_ARCHIVED", "WORKSPACE_LIFECYCLE_VIOLATION",
          "PERSONAL_ITEM_CONFLICT", "REVISION_CONFLICT", "SOURCE_MANAGED_READ_ONLY", "SOURCE_ARCHIVED", "DOCUMENT_ARCHIVED", "DOCUMENT_LOCKED",
          "SHARE_LINK_NOT_PERSONAL", "SHARE_LINK_LIMIT_REACHED", "SHARE_ACCESS_CHANGED", "IMAGE_SOURCE_CHANGED",
          // The tree and folder commands: each is a state the reader can act on, so none is a 500.

@@ -9,6 +9,9 @@ on:
       - scripts/self-host*.sh
       - scripts/test/self-host*
       - scripts/db/reindex-document-links.ts
+      - scripts/db/delete-account.ts
+      - src/infrastructure/database/mariadb/repositories/account-deletion.ts
+      - src/infrastructure/database/mariadb/migrations/043-account-deletion.ts
       - src/modules/knowledge/domain/document-links.ts
       - src/infrastructure/database/mariadb/repositories/document-links.ts
       - Makefile
@@ -76,6 +79,14 @@ jobs:
           node scripts/test/self-host.mjs "$path"
       - name: Repair stale link rows with the bundled self-host CLI
         run: node scripts/test/self-host-reindex.mjs
+      - name: Verify bundled account deletion preview and refusal without a terminal
+        run: |
+          operator=(bash scripts/self-host.sh compose exec -T app node /app/delete-account.mjs
+            --database knowledge_hub --user-id 0199f000-0000-7000-8000-000000000001)
+          "${operator[@]}" | grep -F 'Preview only'
+          if "${operator[@]}" --apply >error.log 2>&1; then exit 1; fi
+          grep -F 'interactive terminal' error.log
+          "${operator[@]}" | grep -F 'Preview only'
       - name: Exercise backup, safe recovery and upgrade on disposable data
         run: |
           path=$(node scripts/test/self-host.mjs)
