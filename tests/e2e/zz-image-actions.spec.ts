@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 import { expectBrowserMenu } from "./fixtures/context-menu";
+import { expectCaret } from "./fixtures/editor-caret";
 import { actions, editInAnotherTab, imageMenu, openNote, png } from "./fixtures/image-actions";
 
 test("an image keeps its browser menu without opening a text toolbar, including in focus mode", async ({ page, baseURL }) => {
@@ -77,24 +78,27 @@ async function holdReplacement(page: Page, image: Locator, workspaceId: string, 
 
 test("replacement follows edits before the photo and preserves the existing description", async ({ page, baseURL }) => {
   const { editor, images, url, workspaceId, documentId } = await openNote(page, baseURL!);
+  const firstParagraph = editor.locator("p").first();
   const release = await holdReplacement(page, images.first(), workspaceId, documentId);
   try {
     await expect(page.getByRole("button", { name: "Cancel upload" })).toBeVisible();
     await images.last().hover();
     await expect(actions(page)).toHaveCount(0);
-    await editor.locator("p").first().click();
-    await page.keyboard.press("Home");
+    await editor.focus();
+    await page.keyboard.press("ControlOrMeta+Home");
+    await expectCaret(firstParagraph, 0);
     await page.keyboard.type("Latest ");
+    await expect(firstParagraph).toHaveText("Latest Before");
   } finally { release(); }
   await expect(images.first()).toHaveJSProperty("naturalWidth", 220);
   await expect(images).toHaveCount(2);
   await expect(images.first()).toHaveAttribute("alt", "One");
   await expect(images.first()).toHaveAttribute("title", "Caption");
   await expect(images.last()).toHaveAttribute("src", url);
-  await expect(editor).toContainText("Latest Before");
+  await expect(firstParagraph).toHaveText("Latest Before");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(images.first()).toHaveAttribute("src", url);
-  await expect(editor).toContainText("Latest Before");
+  await expect(firstParagraph).toHaveText("Latest Before");
 });
 
 test("a late replacement cannot change a second use of the deleted image", async ({ page, baseURL }) => {
