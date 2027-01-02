@@ -7,9 +7,10 @@ import { SHARE_REQUEST_EVENT, type ShareTarget } from "@/components/actions/acti
 const ShareLinkDialog = onDemand(() => import("./share-link-dialog").then(module => module.ShareLinkDialog));
 
 function parseTarget(detail: Partial<{ documentId: unknown; folderNodeId: unknown; sourceId: unknown; name: unknown }> | null | undefined): ShareTarget | null {
-  if (typeof detail?.documentId === "string") return { documentId: detail.documentId };
-  if (typeof detail?.folderNodeId === "string") return { folderNodeId: detail.folderNodeId, name: typeof detail.name === "string" ? detail.name : undefined };
-  if (typeof detail?.sourceId === "string") return { sourceId: detail.sourceId, name: typeof detail.name === "string" ? detail.name : undefined };
+  const name = typeof detail?.name === "string" ? detail.name : undefined;
+  if (typeof detail?.documentId === "string") return { documentId: detail.documentId, name };
+  if (typeof detail?.folderNodeId === "string") return { folderNodeId: detail.folderNodeId, name };
+  if (typeof detail?.sourceId === "string") return { sourceId: detail.sourceId, name };
   return null;
 }
 

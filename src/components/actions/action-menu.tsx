@@ -32,10 +32,10 @@ import { rowMenuSections, type Action } from "./action-registry";
 export const SHARE_REQUEST_EVENT = "kh:request-share";
 
 /**
- * What the share-link dialog can be opened for: a document, or a folder of My Space. A folder's `name`
- * only titles the dialog; the server decides what the link opens.
+ * The name identifies the target in the dialog. Only its ID goes to the server, which decides
+ * what the link opens.
  */
-export type ShareTarget = { documentId: string } | { folderNodeId: string; name?: string } | { sourceId: string; name?: string };
+export type ShareTarget = ({ documentId: string } | { folderNodeId: string } | { sourceId: string }) & { name?: string };
 
 /**
  * Open the workspace's share-link dialog for a document, folder, or source.
@@ -130,7 +130,7 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
             case "document.open-share":
               // The dialog lives with the workspace; any surface asks
               // for it the same way it asks for details.
-              requestShare({ documentId: effect.documentId });
+              requestShare({ documentId: effect.documentId, name: effect.label });
               return;
             case "document.archive":
               void mutations.archiveDocument({ documentId: effect.documentId, sourceId: effect.sourceId, title: effect.label ?? "Untitled document" });

@@ -2,7 +2,7 @@
 
 import { shareAddress } from "@/lib/share-paths";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Globe, LockKeyhole, Users } from "lucide-react";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { writeLinkToClipboard, type ShareTarget } from "@/components/actions/action-menu";
@@ -99,6 +99,12 @@ export function ShareLinkDialog({
   const [manualCopy, setManualCopy] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
+  const createdCopy = useRef<HTMLButtonElement>(null);
+  const summaryId = useId();
+  // The new link can be far below the form on a phone. Bring its next action into view.
+  useEffect(() => {
+    if (created) createdCopy.current?.focus();
+  }, [created]);
   const [reviewCapability, setReviewCapability] = useState({ read: false, write: false });
   const [origin, setOrigin] = useState("");
   const [viaFolders, setViaFolders] = useState<ViaFolder[]>([]);
@@ -111,8 +117,35 @@ export function ShareLinkDialog({
   current.current = key;
   const isFolder = target !== null && "folderNodeId" in target;
   const isSource = target !== null && "sourceId" in target;
-  const sourceName = isSource ? target.name : undefined;
-  const folderName = target !== null && "folderNodeId" in target ? target.name : undefined;
+  const targetName = target?.name?.trim() || (isDocument ? "Untitled" : undefined);
+  const popup = useRef<HTMLDivElement>(null);
+
+  // A phone keyboard can shrink the visual viewport without changing dvh. Keep the whole
+  // scroller above it, including when the browser pans to bring a focused field into view.
+  useEffect(() => {
+    if (!key) return;
+    if (popup.current) popup.current.scrollTop = 0;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const fit = (event?: Event) => {
+      const panel = popup.current;
+      if (!panel) return;
+      const reduced = viewport.scale === 1 && viewport.height < window.innerHeight;
+      panel.style.top = reduced ? `${viewport.offsetTop + viewport.height / 2}px` : "";
+      panel.style.maxHeight = reduced ? `${viewport.height * 0.9}px` : "";
+      // Follow the viewport when it pans without undoing a scroll away from the field.
+      if (!reduced || event?.type === "scroll") return;
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement && panel.contains(field)) field.scrollIntoView({ block: "center" });
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+    };
+  }, [key]);
 
   const readGeneration = useRef(0);
   const load = useCallback(async (next: ShareTarget) => {
@@ -127,7 +160,7 @@ export function ShareLinkDialog({
       setReviewCapability({ read: result.reviewReadAvailable === true, write: result.reviewWritesEnabled === true });
     } catch (failure) {
       if (current.current !== loadingKey || generation !== readGeneration.current) return;
-      if ("documentId" in next) setLinks(null);
+      setLinks(null);
       setError(governanceFailure(failure));
     }
   }, []);
@@ -176,7 +209,7 @@ export function ShareLinkDialog({
     ? "every document in this source, including documents added later"
     : isFolder
       ? "every document in this folder and its subfolders, including documents added later"
-      : "this document";
+      : "only this document";
   const active = links?.filter((link) => link.active) ?? [];
   const inactive = links?.filter((link) => !link.active) ?? [];
 
@@ -222,17 +255,19 @@ export function ShareLinkDialog({
   const creationForm = (audience: Mode) => {
     const named = audience === "NAMED";
     const label = labels[audience];
+    // Wait for the target's comment permissions before offering to grant access.
+    const disabled = busy || !target || !links || (named && recipients.length === 0);
     const audienceSummary = named
-      ? "Only the people you choose can open this link after signing in. It has no expiry."
-      : `Anyone with this link can open it without signing in. It expires after ${expiresInDays} ${expiresInDays === 1 ? "day" : "days"}.`;
+      ? "Only you and the people you choose can open this link after signing in. They’ll receive it in their Inbox. It has no expiry."
+      : `Anyone with this link can read without signing in, even if it’s forwarded. It expires after ${expiresInDays} ${expiresInDays === 1 ? "day" : "days"}.`;
     return (
       <form
-        className="mt-4 flex flex-wrap items-end gap-3"
+        className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]"
         onSubmit={async (event) => {
           event.preventDefault();
           const id = key;
-          if (!target || busy || (isDocument && !links) || (named && recipients.length === 0)) return;
-          if (isDocument) readGeneration.current += 1;
+          if (!target || disabled) return;
+          readGeneration.current += 1;
           setBusy(true);
           setError(null);
           try {
@@ -255,35 +290,41 @@ export function ShareLinkDialog({
           }
         }}
       >
-        <Label className="min-w-0 flex-1">
-          Label <span className="text-kh-text-muted">(optional)</span>
-          <Input className="mt-1" value={label} maxLength={200} disabled={busy} placeholder="For the backend team" onChange={(event) => setLabels({ ...labels, [audience]: event.target.value })} />
-        </Label>
-        {named ? (
-          <div className="basis-full">
+        {named && (
+          <div className="col-span-full min-w-0">
             <Label htmlFor="share-recipients" className="mb-1">People who can open it</Label>
             <RecipientPicker id="share-recipients" label="People who can open it" value={recipients} onChange={setRecipients} disabled={busy} />
           </div>
-        ) : (
-          <Label>
-            Expires after
+        )}
+        <Label className={named ? "col-span-full min-w-0" : "min-w-0"}>
+          Label <span className="text-kh-text-muted">(optional)</span>
+          <Input className="mt-1" value={label} maxLength={200} disabled={busy} placeholder="For the backend team" onChange={(event) => setLabels({ ...labels, [audience]: event.target.value })} />
+        </Label>
+        {!named && (
+          <div className="min-w-0">
+            <Label htmlFor="share-expiry">Expires after</Label>
             <SelectMenu
+              id="share-expiry"
               aria-label="Expires after"
-              className="mt-1 flex w-full"
+              className="mt-1 w-full"
               value={expiresInDays}
               disabled={busy}
               onValueChange={setExpiresInDays}
               options={EXPIRY_OPTIONS.map((option) => ({ value: option.days, label: option.label }))}
             />
-          </Label>
+          </div>
         )}
-        <div className="flex w-full flex-col items-end gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <Dialog.Description className="min-w-0 text-body-sm text-kh-text-muted">
-            {audienceSummary} {isDocument ? "This link shares only this document. Viewers can download the latest Markdown, including frontmatter." : <>Viewers can read and download the latest Markdown, including frontmatter, for {documentScope}.</>}
-            {!named && reviewCapability.read && <> Anyone with a valid link can read existing comments.{reviewCapability.write ? " Sign in to add comments and replies." : " Adding comments is currently disabled."}</>}
-          </Dialog.Description>
-          <Button type="submit" disabled={busy || !target || (isDocument && !links) || (named && recipients.length === 0)}>{busy ? "Creating…" : "Create share link"}</Button>
-        </div>
+        <Dialog.Description id={summaryId} className="col-span-full space-y-1 text-body-sm text-kh-text-secondary">
+          <span className="block font-medium text-kh-text">{audienceSummary}</span>
+          <span className="block">
+            This link shares {documentScope}. Readers see future updates{reviewCapability.read && " and visible comments"}.
+            They can download the latest Markdown, including frontmatter, but can’t edit {isDocument ? "the document" : "documents"}.
+          </span>
+          {reviewCapability.read && <span className="block">{reviewCapability.write ? "Signed-in readers can comment and reply." : "Adding comments and replies is currently disabled."}</span>}
+        </Dialog.Description>
+        <Button className="col-span-full w-full sm:w-auto sm:justify-self-end" type="submit" aria-describedby={summaryId} disabled={disabled}>
+          {busy ? "Creating…" : "Create share link"}
+        </Button>
       </form>
     );
   };
@@ -303,7 +344,7 @@ export function ShareLinkDialog({
       {items.map((link) => (
         <li key={link.id} className="space-y-2 px-3 py-2" data-share-link={shareAddress(link.path)}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 basis-full sm:flex-1">
               <p className="truncate text-body text-kh-text">
                 {link.label ?? (isDocument ? <><span>Created </span><Timestamp value={link.createdAt} /></> : "Untitled link")}
                 {created === link.id && (!isDocument || link.label) ? <span className="ml-2 text-caption text-kh-text-muted">Created</span> : null}
@@ -316,7 +357,7 @@ export function ShareLinkDialog({
             {!isDocument && link.audience === "NAMED" ? (
               <Button variant="ghost" size="sm" type="button" aria-expanded={managing === link.id} onClick={() => setManaging((open) => (open === link.id ? null : link.id))}>Manage people</Button>
             ) : null}
-            <Button variant={created === link.id ? "primary" : "secondary"} size="sm" type="button" onClick={() => void copy(link)}>
+            <Button ref={created === link.id ? createdCopy : undefined} variant={created === link.id ? "primary" : "secondary"} size="sm" type="button" onClick={() => void copy(link)}>
               {copied === link.id ? "Copied" : "Copy share link"}
             </Button>
             {confirmingRevoke === link.id ? (
@@ -372,19 +413,26 @@ export function ShareLinkDialog({
     </ul>
   );
 
+  const pendingLinks = error && target
+    ? <Button variant="secondary" onClick={() => { setError(null); void load(target); }}>Retry</Button>
+    : <ShareLinksSkeleton />;
+
   return (
     <Dialog.Root open={target !== null} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClasses()} />
-        <Dialog.Popup className={dialogPopupClasses("max-h-[85vh] w-[min(36rem,92vw)] overflow-y-auto")}>
-          <Dialog.Title className="text-title font-semibold">{isSource ? (sourceName ? `Share source ${sourceName}` : "Share source") : isFolder ? (folderName ? `Share folder ${folderName}` : "Share folder") : "Share link"}</Dialog.Title>
-          <fieldset className="mt-4 flex gap-1 rounded-md border border-kh-border p-1" disabled={busy} onPointerDown={() => { pressed.current = true; }} onKeyDown={() => { pressed.current = false; }}>
+        <Dialog.Popup ref={popup} className={dialogPopupClasses("max-h-[90dvh] w-[min(36rem,92vw)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] sm:max-h-[85dvh]")}>
+          <Dialog.Title className="max-w-[calc(100%-2.5rem)] text-body-sm font-medium text-kh-text-muted">
+            {isSource ? "Share source" : isFolder ? "Share folder" : "Share link for"}{" "}
+            <span className="block text-title font-semibold text-kh-text">{targetName}</span>
+          </Dialog.Title>
+          <fieldset className="mt-4 grid min-w-0 grid-cols-1 gap-1 rounded-md border border-kh-border p-1 sm:grid-cols-2" disabled={busy} onPointerDown={() => { pressed.current = true; }} onKeyDown={() => { pressed.current = false; }}>
             <legend className="sr-only">{isDocument ? "Create a link for" : "Who can open it"}</legend>
             {/* Choosing people is the start of naming them. Only for a press: from the arrow keys the choice is still being made. */}
             {MODES.map((option) => (
               <label
                 key={option.value}
-                className="relative flex flex-1 cursor-pointer flex-col rounded-sm border border-transparent px-3 py-2 text-body hover:bg-kh-bg-hover has-[:checked]:border-kh-primary has-[:checked]:bg-kh-bg-selected has-[:checked]:font-medium has-[:checked]:text-kh-selected-text has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kh-focus has-[:disabled]:cursor-default has-[:disabled]:text-kh-text-muted has-[:disabled]:hover:bg-transparent"
+                className="relative flex min-w-0 cursor-pointer flex-col rounded-sm border border-transparent px-3 py-2 text-body hover:bg-kh-bg-hover has-[:checked]:border-kh-primary has-[:checked]:bg-kh-bg-selected has-[:checked]:font-medium has-[:checked]:text-kh-selected-text has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kh-focus has-[:disabled]:cursor-default has-[:disabled]:text-kh-text-muted has-[:disabled]:hover:bg-transparent"
               >
                 <input type="radio" name="share-audience" value={option.value} className="sr-only" checked={mode === option.value} onChange={() => { focusPeople.current = pressed.current && option.value === "NAMED"; setMode(option.value); }} />
                 <span>{option.label}</span>
@@ -400,7 +448,7 @@ export function ShareLinkDialog({
             <section aria-label="Current access" className="mt-5 space-y-3 border-t border-kh-border pt-4">
               <h3 className="font-semibold">Current access</h3>
               {links === null ? (
-                error ? <Button variant="secondary" onClick={() => { setError(null); void load(target); }}>Retry</Button> : <ShareLinksSkeleton />
+                pendingLinks
               ) : (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -452,7 +500,7 @@ export function ShareLinkDialog({
           ) : (
             <section aria-label="Active links" className="mt-5">
               {links === null ? (
-                <ShareLinksSkeleton />
+                pendingLinks
               ) : active.length === 0 ? (
                 <p className="text-body-sm text-kh-text-muted">No active links.</p>
               ) : (

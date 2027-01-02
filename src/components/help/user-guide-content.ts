@@ -159,15 +159,16 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]}]:[]),
       ],[{target:"tasks",label:"開啟 Tasks"},{target:"taskSetup",label:"設定 Task export"}]),
       section("sharing-export","分享、匯出與使用範圍",[
-        "Copy private link 只複製私人網址，不會授權他人閱讀。要分享給別人，請開啟 Share link…，選好對象後按 Create share link，再按 Copy share link。",
-        "資料夾或來源分享網址中的 ?d= 只指定先開啟哪篇文章，讀者仍能瀏覽整個分享範圍。若只想分享一篇，請在該篇文章建立分享連結。",
+        "Copy private link 只複製私人網址，不會授權他人閱讀。開啟 Share link…，核對名稱並選好對象後按 Create share link，再按 Copy share link。",
+        "選 Anyone with the link，任何收到連結的人（包括經他人轉傳）都能免登入閱讀，直到連結過期或撤銷。選 Specific people，只有你和指定收件人能在登入後開啟，連結沒有期限。",
+        "分享資料夾或來源會涵蓋子資料夾和日後新增的文件。網址中的 ?d= 只指定先開啟哪篇文章。若只想分享一篇，請在該篇文章建立分享連結。",
         "上方選擇新連結的對象。下方 Current access 列出所有有效的一般連結及指定名單。從名單移除的人仍可透過一般連結免登入閱讀。按 Revoke 撤銷單一連結。有兩條以上有效的一般連結時，可按 Revoke all public links 一次撤銷，保留指定名單、資料夾與來源分享。",
         "在文章的 Share link 管理期限與撤銷；到 Shares 查看 My shares、Shared with me（別人指名分享給你的，以及你儲存的連結），或在 Discussions 追蹤你參與的討論。",
         "登入後可留言、回覆或按 Save（需系統啟用相關功能）。儲存的是連結，不是文章副本。",
         "Home 更多操作 → Export Markdown ZIP：含已保存與封存筆記，不含草稿、歷史版本或附件，不能當作完整備份。",
       ],[
         {title:"留言權限與已儲存分享",items:[
-          "有效連結可免登入閱讀未隱藏的評論；新增與回覆需要可信登入身分及啟用寫入。公司登入未設定時仍可閱讀評論。",
+          "讀者能看到後續更新與未隱藏的留言，也能下載含前置資料（frontmatter）的最新 Markdown。分享連結不提供文件編輯權限。系統開放留言時，登入的讀者可以留言和回覆。",
           "擁有者可回覆、解決或隱藏留言；評論不修改 Markdown，也不影響 Folder Sync。",
           "儲存分享不會加入自己的最愛。到期或失效的紀錄仍可 Remove；移除不會撤銷對方連結。撤銷後，原連結無法再開啟文件。",
         ]},
@@ -322,15 +323,16 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]}]:[]),
       ],[{target:"tasks",label:"Open Tasks"},{target:"taskSetup",label:"Set up export"}]),
       section("sharing-export","Share, export and workspace scope",[
-        "Copy private link copies the page address without granting access. To share the note, open Share link…, choose the audience, select Create share link, then Copy share link.",
-        "On a shared folder or source, ?d= selects the first article a reader sees. The whole shared collection remains accessible. To share just one article, create the link on that article.",
+        "Copy private link copies the page address without granting access. Open Share link…, check the name, choose the audience, select Create share link, then Copy share link.",
+        "Choose Anyone with the link to allow reading without sign-in, even if the link is forwarded, until it expires or you revoke it. With Specific people, only you and listed recipients can open the link after signing in. Named links have no expiry.",
+        "Sharing a folder or source includes subfolders and documents added later. The ?d= parameter selects the first article a reader sees. To share just one article, create the link on that article.",
         "Current access shows all active links and named recipients. Anyone with a general link can still read after removal from a group. Use Revoke for one link. With two or more active public links, Revoke all public links removes them together. Named groups, folder links and source links stay active.",
         "Manage expiry and revocation in Share link. Open Shares for My shares, Shared with me (what others shared with you by name and the links you saved), or Discussions to follow the discussions you take part in.",
         "Sign in to comment, reply or choose Save where enabled. Saving retains a link, not an article copy.",
         "Home's more-actions menu → Export Markdown ZIP includes saved and archived notes, excluding drafts, revision history and attachments. It is not a full backup.",
       ],[
         {title:"Comment permissions and saved shares",items:[
-          "A valid link allows anonymous reading of visible comments. Adding comments and replies requires trusted sign-in and enabled writes. Reading still works without configured company sign-in.",
+          "Readers see future updates and visible comments. They can download the latest Markdown, including frontmatter. Share links grant no editing rights. Signed-in readers can comment and reply when enabled.",
           "Owners can reply, resolve and hide comments without changing Markdown or Folder Sync.",
           "Saving a share does not add a workspace favorite. Expired or unavailable entries remain removable; Remove does not revoke the sender's link. Revoked links can no longer open the article.",
         ]},

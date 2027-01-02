@@ -103,10 +103,46 @@ function createSummary() {
   const descriptionId = document.querySelector('[role="dialog"]')?.getAttribute("aria-describedby");
   const summary = descriptionId ? document.getElementById(descriptionId) : null;
   expect(summary?.closest("form")).toBe(createButton().form);
+  expect(createButton().getAttribute("aria-describedby")).toBe(descriptionId);
+  expect(summary!.compareDocumentPosition(createButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   return summary?.textContent;
 }
 
 const click = (label: string) => act(async () => { byText<HTMLButtonElement>("button", label)!.click(); });
+
+it("explains forwarding, future edits and visible comments before creating a link for either audience", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(json({ links: [], reviewReadAvailable: true, reviewWritesEnabled: true }));
+  await open();
+  expect(createSummary()).toMatch(/without signing in.*forward/i);
+  expect(createSummary()).toMatch(/future updates.*download.*Markdown.*frontmatter/i);
+  expect(createSummary()).toMatch(/can’t edit/i);
+  expect(createSummary()).toMatch(/visible comments.*signed-in readers can comment and reply/i);
+  await act(async () => { mode("Specific people").click(); });
+  expect(createSummary()).toMatch(/only you and the people you choose.*after signing in.*no expiry/i);
+  expect(createSummary()).not.toMatch(/without signing in|expires after/i);
+  expect(createSummary()).toMatch(/visible comments.*signed-in readers can comment and reply/i);
+  expect(posts()).toHaveLength(0);
+});
+
+it("describes read-only comments when writes are disabled and omits them if unavailable", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(json({ links: [], reviewReadAvailable: true, reviewWritesEnabled: false }));
+  await open({ folderNodeId: "folder-1" });
+  expect(createSummary()).toMatch(/visible comments.*disabled/i);
+  await act(async () => { mode("Specific people").click(); });
+  expect(createSummary()).toMatch(/visible comments.*disabled/i);
+  await open({ sourceId: "source-1" });
+  expect(createSummary()).not.toMatch(/comments|reply/i);
+});
+
+it("waits for the folder’s sharing settings before allowing creation, with a retry after failure", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(json({ error: { code: "INTERNAL_ERROR", message: "Unable to load." } }, 500));
+  await open({ folderNodeId: "folder-1" });
+  expect(createButton().disabled).toBe(true);
+  await submit();
+  expect(calls.some(call => call.method === "POST")).toBe(false);
+  await click("Retry");
+  expect(createButton().disabled).toBe(false);
+});
 
 it("shows an empty public list, then only per-link revocation for one public link", async () => {
   await open();
@@ -119,6 +155,8 @@ it("shows an empty public list, then only per-link revocation for one public lin
   await act(async () => { mode("Anyone with the link").click(); });
   await click("Create share link");
   expect(posts()[0].body).toEqual({ expiresInDays: 30 });
+  expect(document.activeElement).toBe(byText("button", "Copy share link"));
+  expect(writeText).not.toHaveBeenCalled();
   expect(byText("button", "Revoke")).toBeTruthy();
   expect(byText("button", "Revoke all public links")).toBeUndefined();
   expect(document.body.textContent).not.toContain("No active public links");
