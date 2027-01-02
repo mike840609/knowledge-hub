@@ -97,6 +97,7 @@ export function ShareLinkDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<GovernanceFailure | null>(null);
   const [confirmingRevoke, setConfirmingRevoke] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
   const [manualCopy, setManualCopy] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
@@ -378,6 +379,8 @@ export function ShareLinkDialog({
                   onClick={async () => {
                     const revoking = target;
                     readGeneration.current += 1;
+                    // Unmount this link's recipient panel now, cancelling grants still waiting for a save.
+                    setRevokingId(link.id);
                     setBusy(true);
                     setError(null);
                     try {
@@ -391,6 +394,7 @@ export function ShareLinkDialog({
                     } catch (failure) {
                       setError(governanceFailure(failure));
                     } finally {
+                      setRevokingId(null);
                       setBusy(false);
                     }
                   }}
@@ -415,7 +419,7 @@ export function ShareLinkDialog({
               {address(link)}
             </details>
           ) : address(link)}
-          {(isDocument ? link.audience === "NAMED" : managing === link.id) ? (
+          {(isDocument ? link.audience === "NAMED" && revokingId !== link.id : managing === link.id) ? (
             <NamedShareRecipients linkId={link.id} documentId={isDocument ? target.documentId : undefined} onCount={onRecipientCount} />
           ) : null}
         </li>

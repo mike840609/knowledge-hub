@@ -362,6 +362,28 @@ it.each(["decline", "revoke", "close"])("a late save does not approve a proposal
   expect(calls.some(call => call.url.endsWith("/decline"))).toBe(action === "decline");
 });
 
+it.each(["Add", "Approve"])("confirming revoke cancels a waiting %s before the server answers, even if revocation fails", async action => {
+  existingLinks = [link({ audience: "NAMED" })];
+  proposalPending = true;
+  await open();
+  if (action === "Add") await pick("a", ALICE.name, document.querySelector<HTMLInputElement>('input[aria-label="Add people to this link"]')!);
+  let saved!: () => void;
+  await withSave(() => new Promise<void>(resolve => { saved = resolve; }), () => click(action));
+  await click("Revoke");
+  let answer!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { answer = resolve; }));
+  await click("Confirm revoke");
+  expect(fetch).toHaveBeenCalledWith("/api/share-links/link-x/revoke", expect.objectContaining({ method: "POST" }));
+  await act(async () => { saved(); });
+  const grants = () => calls.filter(call => call.method === "POST" && /\/(approve|recipients)$/.test(call.url));
+  expect(grants()).toHaveLength(0);
+  await act(async () => { answer(json({ error: { code: "INTERNAL_ERROR", message: "Could not revoke." } }, 500)); });
+  expect(grants()).toHaveLength(0);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Could not revoke.");
+  expect(byText<HTMLButtonElement>("button", "Approve")!.disabled).toBe(false);
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="Add people to this link"]')!.disabled).toBe(false);
+});
+
 it.each([{ folderNodeId: "folder-1" }, { sourceId: "source-1" }])("approving a recipient for %o leaves any open editor alone", async target => {
   proposalPending = true;
   vi.mocked(fetch).mockResolvedValueOnce(json({ links: [link({ audience: "NAMED" })] }));
