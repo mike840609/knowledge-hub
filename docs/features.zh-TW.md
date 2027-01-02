@@ -83,6 +83,8 @@ Markdown 與 ZIP 匯出會保留圖片連結，瀏覽圖片仍需存取原本站
 - **Folder Sync（`SOURCE_MANAGED`）**：原始資料夾是內容來源。請在原始 Markdown 檔案修改，再重新產生 Preview 並 Apply。Hub 不直接編輯同步內容，也不會在背景自動監控你的本機資料夾。
 - **Web Create／單篇 Upload（`HUB_MANAGED`）**：匯入或建立後由 Hub 管理，可在瀏覽器編輯，儲存時建立新 revision。
 
+匯入預覽優先列出來源、異動項目與警告。遇到標題不一致時，警告會分別顯示清單標題和內文的第一個標題。展開 **Technical details** 可查閱原始診斷，展開 **Scan details** 可查看例行掃描結果。排除規則的變更與大量封存警告會直接顯示。
+
 Preview 是固定的 staged snapshot。阻擋性診斷必須先處理；若來源版本已變更，Apply 會回傳衝突，需重新產生 Preview。
 
 ### 目前限制與未來方向

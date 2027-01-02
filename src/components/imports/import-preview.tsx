@@ -97,26 +97,30 @@ export function ImportPreview({
     [preview.changes],
   );
 
+  const scope = preview.importScope;
+  const rulesChanged = !!scope && JSON.stringify(scope.paths) !== JSON.stringify(scope.previousPaths);
+
   return (
     <div className="flex flex-col gap-4 pb-6">
       <ImportSummary preview={preview} />
-      {preview.state === "READY" && preview.sameNameSource ? <section aria-label="Same name" className="rounded-md border border-kh-border p-3 text-body">
+      {preview.state === "READY" && preview.sameNameSource ? <section aria-label="Same name" className="rounded-md border border-kh-border p-3 text-body [overflow-wrap:anywhere]">
         <p>You already have a source named “{preview.sameNameSource.name}”. Applying this import makes a second one.</p>
         <Link className="kh-focus-ring rounded-md text-kh-link underline-offset-2 hover:underline"
           href={workspacePath(workspaceId, `/sources/${preview.sameNameSource.id}${preview.sameNameSource.updatable ? "/update" : ""}`)}>
           {preview.sameNameSource.updatable ? "Update the existing source" : "Open the existing source"}
         </Link>
       </section> : null}
-      {preview.importScope ? <section aria-label="Import scope" className="rounded-md border border-kh-border p-3 text-body space-y-2">
-        <p>{preview.importScope.excludedCount} files excluded during this folder scan.</p>
-        <details><summary className="kh-focus-ring w-fit cursor-pointer rounded-md text-caption text-kh-text-muted">Excluded paths</summary><p className="mt-2 text-caption text-kh-text-muted">Excluded paths: {preview.importScope.paths.join(", ") || "None"}. Hidden files and folders and node_modules are always skipped.</p></details>
-        {JSON.stringify(preview.importScope.paths) !== JSON.stringify(preview.importScope.previousPaths) ? <>
-          <p className="text-caption text-kh-text-muted">Previously: {preview.importScope.previousPaths.join(", ") || "None"}</p>
-          <p className="text-caption text-kh-warning">Exclusion rules changed. Review archived documents below. Apply saves these rules for future syncs on all devices.</p>
-        </> : null}
-      </section> : null}
-      {preview.safety ? <ImportSafetyWarning safety={preview.safety} /> : null}
+      {preview.safety?.highRisk ? <ImportSafetyWarning safety={preview.safety} /> : null}
+      {scope && rulesChanged ? (
+        <section aria-label="Import scope" className="space-y-1 rounded-md border border-kh-warning-border bg-kh-warning-bg p-3 text-body [overflow-wrap:anywhere]">
+          <p className="font-medium text-kh-warning">Exclusion rules changed. Review archived documents before applying.</p>
+          <p>Excluded paths: {scope.paths.join(", ") || "None"}</p>
+          <p>Previously: {scope.previousPaths.join(", ") || "None"}</p>
+          <p className="text-body-sm">Applying saves these rules for future syncs on all devices.</p>
+        </section>
+      ) : null}
       <ImportWarningSummary preview={preview} />
+      <ScanDetails preview={preview} rulesChanged={rulesChanged} />
       <div className="flex items-center gap-2 text-body">
         <Label inline htmlFor="import-change-filter">
           Filter changes
@@ -142,10 +146,32 @@ export function ImportPreview({
           title={group.title}
           snapshotId={preview.snapshotId}
           changes={groups[group.key]}
-          defaultExpanded={filter !== "all" || group.key !== "unchanged"}
+          defaultExpanded={filter !== "all" || (group.key !== "unchanged" && groups[group.key].length > 0)}
         />
       ))}
       <ImportStickyFooter workspaceId={workspaceId} preview={preview} />
     </div>
+  );
+}
+
+/** Only routine checks fold away. Changed scope and high-risk counts stay ahead of the diagnostic lists. */
+function ScanDetails({ preview: { safety, importScope }, rulesChanged }: { preview: ImportPreview; rulesChanged: boolean }) {
+  const routine = safety && !safety.highRisk;
+  if (!importScope && !routine) return null;
+  const excluded = importScope?.excludedCount ?? 0;
+  return (
+    <details className="text-body-sm text-kh-text-muted">
+      <summary className="w-fit cursor-pointer rounded-md py-1 kh-focus-ring">
+        Scan details{excluded > 0 ? ` · ${excluded} ${excluded === 1 ? "file" : "files"} excluded` : ""}
+      </summary>
+      {importScope ? (
+        <div className="my-2 space-y-1 [overflow-wrap:anywhere]">
+          {!rulesChanged && <p>Excluded paths: {importScope.paths.join(", ") || "None"}</p>}
+          {excluded === 0 && <p>No files excluded by path rules.</p>}
+          <p>Hidden files and folders, node_modules and Thumbs.db are always skipped.</p>
+        </div>
+      ) : null}
+      {routine && <ImportSafetyWarning safety={safety} />}
+    </details>
   );
 }

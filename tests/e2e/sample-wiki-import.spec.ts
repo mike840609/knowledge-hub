@@ -9,6 +9,8 @@ const ROUND_TRIP = { timeout: 15_000 };
 const SAMPLES = [
   {
     button: "English",
+    listTitle: "Expense rules",
+    firstHeading: "Expense policy (draft)",
     sourceName: "Sample wiki",
     indexTitle: "Team handbook",
     indexLink: "handbook/onboarding",
@@ -19,6 +21,8 @@ const SAMPLES = [
   },
   {
     button: "繁體中文",
+    listTitle: "報帳規則",
+    firstHeading: "報帳政策（草稿）",
     sourceName: "範例知識庫",
     indexTitle: "團隊手冊",
     indexLink: "handbook/onboarding",
@@ -49,6 +53,24 @@ for (const sample of SAMPLES) {
     await expect(warnings.getByRole("listitem")).toHaveCount(1);
     await expect(warnings).toContainText("handbook/title-mismatch.md");
     await expect(warnings).toContainText("frontmatter.title differs from the first H1");
+
+    const outcome = warnings.getByText(`The list uses “${sample.listTitle}”. The first heading stays “${sample.firstHeading}”.`);
+    await expect(outcome).toBeVisible();
+    await expect(page.getByText("No documents will be archived.")).toBeVisible();
+    const original = page.viewportSize()!;
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(outcome).toBeInViewport({ ratio: 1 });
+      // Viewport intersection alone cannot detect text covered by the sticky Apply footer.
+      await expect.poll(() => outcome.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.left + 1, rect.bottom - 1));
+      })).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await page.setViewportSize(original);
+    await page.getByText(/^Scan details/).click();
+    await expect(page.getByRole("region", { name: "Folder scope" })).toBeVisible();
 
     // Apply, then read the source this run created (by id, not an assumed-empty workspace).
     await page.getByRole("button", { name: "Apply changes" }).click();

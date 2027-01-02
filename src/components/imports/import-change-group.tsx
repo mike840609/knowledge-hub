@@ -51,7 +51,7 @@ export function ImportChangeGroup({
                   <span className="rounded-md border border-kh-border px-1.5 py-0.5 text-caption text-kh-text-muted">
                     {change.kind.charAt(0) + change.kind.slice(1).toLowerCase()}
                   </span>
-                  <span className="font-medium text-kh-text">
+                  <span className="min-w-0 font-medium text-kh-text [overflow-wrap:anywhere]">
                     {change.previousPath ? `${change.previousPath} → ${change.sourcePath}` : change.sourcePath}
                   </span>
                   <span className="text-caption text-kh-text-muted">{changeLabelText(change.labels)}</span>

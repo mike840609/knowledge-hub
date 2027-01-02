@@ -89,6 +89,8 @@ written. Links you type by hand keep the usual title rules.
 - **Folder Sync (`SOURCE_MANAGED`)** — the original folder is the source of truth. Edit the original Markdown files, generate a new preview, and apply it. The Hub does not edit synced content directly or watch your local folder in the background.
 - **Web Create / individual Upload (`HUB_MANAGED`)** — the Hub manages the content after creation or upload. Edit it in the browser; saving creates a new revision.
 
+Import preview shows the source, affected items and warnings first. A title conflict shows the title in the list and the first heading in the document. Open **Technical details** for the original diagnostic or **Scan details** for routine folder checks. Changes to exclusion rules and high-risk archive warnings stay visible.
+
 A preview is a fixed, staged snapshot. Resolve blocking diagnostics before applying it. If the source version changes, Apply returns a conflict and you must generate a new preview.
 
 ### Current limitations and future direction
